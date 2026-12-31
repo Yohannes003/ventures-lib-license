@@ -2,7 +2,17 @@
   "name": "lib-license",
   "version": "1.0.0",
   "description": "Offline-verifiable Ed25519 license keys for paid software",
-  "main": "index.js",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src",
+    "bin",
+    "README.md",
+    "RUNBOOK.md",
+    "docs"
+  ],
   "directories": {
     "doc": "docs",
     "test": "tests"

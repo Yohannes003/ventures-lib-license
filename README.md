@@ -32,8 +32,37 @@ summary and short code go to stderr.
 import { verifyLicense } from 'lib-license';
 const PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----\n...`;   // safe to ship
 const r = verifyLicense({ publicKey: PUBLIC_KEY, license: userKey, product: 'my-app' });
-if (!r.valid) showUnlicensedState(r.reason);   // bad_signature | wrong_product | expired | malformed
+if (!r.valid) showUnlicensedState(r.reason);
+// reason: bad_signature | wrong_product | expired | malformed | unsupported_version
+// r.license is present ONLY when r.valid is true. On 'expired' you also get r.expiredAt.
 ```
+
+### Three rules the API enforces for you
+
+1. **`product` is required.** Without it a licence issued for the cheapest product in
+   the programme would unlock the dearest one. Passing `undefined`, `''`, `null` or `0`
+   throws a `TypeError` rather than silently skipping the check. If you genuinely want to
+   read a licence for any product (support tooling only), call `inspectLicense` — never
+   to gate a feature.
+2. **A licence has exactly one canonical string.** Padding, standard-base64 characters,
+   embedded whitespace, extra `.segments` and signatures whose unused trailing bits
+   differ are all rejected, so one issued key cannot be rewritten into unlimited distinct
+   strings that all verify. Surrounding whitespace and a BOM are trimmed, because
+   customers paste keys out of email.
+3. **A bad clock argument throws instead of failing open.** `now` must be milliseconds
+   (or a `Date`). `null`, `NaN`, a date string, or seconds-instead-of-milliseconds all
+   used to disable expiry entirely; they now throw.
+
+### What this does NOT do
+
+Offline licensing has hard limits, and the products built on it should assume them:
+
+- **No machine binding.** A key verifies on any machine. `seats` is recorded in the
+  payload but nothing counts activations — there is no server to count them with.
+- **No revocation.** A leaked key cannot be killed. The only remedy is rotating the
+  issuer key and re-issuing (see RUNBOOK).
+- **No trusted clock.** A customer who sets their system clock back revives an expired
+  trial. That is inherent to verifying offline; price trials accordingly.
 
 ## The one rule
 
@@ -43,5 +72,9 @@ It belongs in the password vault described in `00-OPS/SUCCESSION-TECHNICAL.md`.
 
 ## Tests
 
-`npm test` — 10 tests covering forgery, tampering, cross-product reuse, expiry,
-perpetual validity 20 years out, and malformed input.
+`npm test` — 28 tests covering forgery, tampering, cross-product reuse, expiry,
+perpetual validity 20 years out, malformed input, and the adversarial regression set:
+token malleability (padding / base64 confusion / appended segments / trailing-bit
+flips), exhaustive single-character mutation, truncation at every length, clock-argument
+abuse, prototype-pollution keys in the payload, non-numeric `exp` failing closed, and
+nonsense trial durations.
